@@ -1,0 +1,55 @@
+#nop {Room HUD only: safe to reload without reading, writing or moving the TinTin map.}
+#class mapgmcp_display kill
+#class mapgmcp_display open
+
+#var nukefire/mapgmcp_display-description {GMCP room and exit display}
+#alias nukefire/mapgmcp_display-register {
+    #if {@isloaded{modloader}} {register_module nukefire/mapgmcp_display}
+}
+
+#alias mapgmcp_room_info {
+    #list exit_info create {<Ff0d5a1>Exits :};
+    #if {&{gmcp[room][info][num]} == 0} {#return};
+    #if {$gmcp[room][info][num] <= 0} {#return};
+    #foreach {north;east;south;west;up;down} {_gmcp_exit_dir} {
+        #if {&{gmcp[room][info][exits][$_gmcp_exit_dir]}} {
+            #format _gmcp_exit_line {<Ff0d5a1>%.1s : <Ffcfcfc>%s}
+                {$_gmcp_exit_dir} {$gmcp[room][info][exits][$_gmcp_exit_dir]};
+            #list exit_info add {$_gmcp_exit_line}
+        }
+    };
+    #list room_info create {<Ff0d5a1>Location info: vnum($gmcp[room][info][num])};
+    #format _gmcp_room_line {<Ff0d5a1>Zone: <Ffff>%s} {$gmcp[room][info][zone]};
+    #list room_info add {$_gmcp_room_line};
+    #format _gmcp_room_line {<Ff0d5a1>Roomid: <Ffff>%s} {$gmcp[room][info][num]};
+    #list room_info add {$_gmcp_room_line};
+    #format _gmcp_room_line {<Ff0d5a1>Room  : <Ffff>%s} {$gmcp[room][info][name]};
+    #list room_info add {$_gmcp_room_line};
+    #format _gmcp_room_line {<Ff0d5a1>Area: <Ffcfcfc>%s} {$gmcp[room][info][area]};
+    #list room_info add {$_gmcp_room_line};
+    #if {@is_alias{display_bottom_left_info}} {display_bottom_left_info}
+}
+
+#alias generate_room_info {mapgmcp_room_info}
+#alias init_room_info {
+    #nop set_left_tile 9 <B373b41> _room_line 16 box;
+    set_bottom_left_info 1 <B373b41> room_info 3;
+    set_bottom_left_info 2 <B373b41> exit_info 7;
+    generate_room_info
+}
+#alias mapgmcp_display_init {init_room_info}
+
+#nop {Room HUD cache is scoped to this display module and resets on module reload.}
+#nop {Skip identical packets; hash the full record so changed exits redraw even in the same room.}
+#var mapgmcp_packet_hash {};
+#alias mapgmcp_room_info_on_packet {
+    #local _mapgmcp_packet_hash {};
+    #format _mapgmcp_packet_hash {%H} {$gmcp[room][info]};
+    #if {&{mapgmcp_packet_hash} && "$mapgmcp_packet_hash" == "$_mapgmcp_packet_hash"} {#return};
+    #var mapgmcp_packet_hash {$_mapgmcp_packet_hash};
+    mapgmcp_room_info
+}
+#event {VARIABLE UPDATED gmcp[room][info]} {mapgmcp_room_info_on_packet}
+mapgmcp_display_init
+
+#class mapgmcp_display close

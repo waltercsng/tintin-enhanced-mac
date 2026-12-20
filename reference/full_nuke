@@ -1,0 +1,288 @@
+#alias layout_init {
+    #if {&{_tt_panel_v2} && !&{_tt_panels}} {#panel startup};
+    #if {&{_tt_panels}} {#if {$_tt_panels} {#panel layout;#return}};
+
+	#var center_panel_width 86;
+	#var tile_bg B373b41;
+	#var tile_bg2 Bff3b41;
+    #var tile_bg3 B5f819d;
+
+
+    #var sum_heights 0;
+
+	#var top_rows 11;
+	#var bottom_rows 2;
+	#math bp_top {-1 - $bottom_rows};
+	#math left_panel 30;
+	#math right_panel 45;
+    #math left_rightside {$left_panel - 1};
+    #math line_right_col ${left_rightside} - 1;
+
+	#math bottom_left {$left_panel + 1};
+	#math bottom_right {$right_panel + 1};
+
+	#split $top_rows $bottom_rows $left_panel $right_panel;
+
+	#math chat_right {$right_panel + 1};
+	#math divider {${map_left} + 1};
+
+	#math map_left {@term_width{} - ${right_panel} + 2};
+	#math map_height 17;
+
+	#if {@isloaded{nukefire/map}} {
+		#map flag vtmap on;
+		#map offset 1 ${map_left} ${map_height} @term_width{};
+	};
+
+    #if {@isloaded{nukefire/mapgmcp}} {
+		#map flag vtmap on;
+		#map offset 1 ${map_left} ${map_height} @term_width{};
+	};
+
+
+	#nop right panel;
+	#draw <$tile_bg> tile 1 -${right_panel} -4 @term_width{};
+
+	#nop left panel;
+	#draw <$tile_bg> tile 1 1 -4 $left_panel;
+
+	#nop bottom panel;
+	#draw <$tile_bg> tile $bp_top 1 -3 -1;
+
+	#nop top panel;
+#if {@term_width{} >= $left_panel + $right_panel + 1} {#draw <$tile_bg> tile 1 $bottom_left $top_rows -$bottom_right;};
+
+	#nop top panel border line;
+#if {@term_width{} >= $left_panel + $right_panel - 1} {#draw <B282A2E><fff> line $top_rows ${left_panel} $top_rows -${right_panel};};
+
+	#nop left side panel border line;
+	#draw <B282A2E><fff> line 1 ${left_panel} -2 ${left_panel};
+	
+	#nop right side panel border line;
+	#draw <B282A2E><fff> line 1 -${right_panel} -2 -${right_panel};
+
+    #nop top left info panel;
+    #draw <$tile_bg3> tile 1 1 13 ${left_rightside};
+
+    #math line_right_col ${left_rightside} - 1;
+    #if {&{left_info}} {
+        #var line_row 0;
+        #foreach {*left_info[%*]} {_idx} {
+            #math line_row $line_row + $left_info[$_idx][height] + 1;
+            #draw $left_info[$_idx][color] line ${line_row} 1 ${line_row} ${line_right_col}
+        }
+
+    };
+    #if {&{bottom_left_info}} {
+        #var line_row 7;
+        #foreach {*bottom_left_info[%*]} {_idx} {
+            #math line_row $line_row + $bottom_left_info[$_idx][height]
+        };
+        #math line_row ($line_row * -1);
+        #draw $bottom_left_info[$_idx][color] line ${line_row} 1 ${line_row} ${line_right_col};
+        diaLog layout first line at=$line_row;
+        #foreach {*bottom_left_info[%*]} {_idx} {
+            #math line_row $line_row + $bottom_left_info[$_idx][height] + 1;
+            diaLog layout bottom left linerow=$line_row;
+            #draw $bottom_left_info[$_idx][color] line ${line_row} 1 ${line_row} ${line_right_col}
+        }
+    };
+	
+	#buffer end;
+	update_top_panel;
+    #if {&{left_info}} {#if {@is_alias{init_char_info}} {init_char_info};display_left_info};
+	#if {&{right_tiles}} {display_right_tiles};
+    #if {&{bottom_left_info}} {display_bottom_left_info};
+	#nop #if {&{left_tiles}} {display_left_tiles};
+    #if {@is_alias{invalidate_hud_draws}} {
+        invalidate_hud_draws;
+        #if {&MSDP_HEALTH_MAX && &MSDP_MANA_MAX && &MSDP_MOVEMENT_MAX} {draw_hmv_bars};
+    };
+}
+
+
+#alias update_top_panel {
+    #if {&{_tt_panels}} {#if {$_tt_panels} {#panel refresh;#return}};
+    #if {!&{chat[rows]}} {#return};
+#if {@term_width{} >= $left_panel + $right_panel + 1} {#draw <B373b38> tile 1 $bottom_left $chat[rows] -$bottom_right $chat[log][-10..-1];};
+	#nop %0
+};
+
+#alias {display_right_tiles} {
+    #if {&{_tt_panels}} {#if {$_tt_panels} {#panel refresh;#return}};
+    #if {$act_ses[$gmcp[char][status][name]] == 1} {
+        #math right_leftside {1 - ${right_panel}};
+        #math _bottom_row {$map_height};
+
+        #foreach {$right_tiles[%*]} {tile} {
+            #math _top_row {$_bottom_row + 1};
+            #math _bottom_row {$_top_row + $tile[height] - 1};
+
+            #draw $tile[color] tile $_top_row ${right_leftside} $_bottom_row -1 ${$tile[content]}
+        }
+    }
+}
+
+#nop too many tiles and too many refreshes was giving us lag, so we moved to an #echo system
+#nop #alias {display_left_tiles} {
+    #if {$act_ses[$gmcp[char][status][name]] == 1} {
+        #math left_rightside {$left_panel - 1};
+        #math _bottom_row 0;
+
+        #foreach {$left_tiles[%*]} {tile} {
+            #math _top_row {$_bottom_row + 1};
+            #math _bottom_row {$_top_row + $tile[height] - 1};
+
+            #draw $tile[color] $tile[type] $_top_row 1 $_bottom_row ${left_rightside} ${$tile[content]}
+        }       
+    }
+}
+
+#alias {display_left_info} {
+    #if {&{_tt_panels}} {#if {$_tt_panels} {#panel refresh;#return}};
+    #nop %0;
+    #var start_row 1;
+    #foreach {*left_info[%*]} {_idx} {
+        diaLog layout Displaying block=$_idx;
+        #math _end_block_row $start_row + $left_info[$_idx][height] - 1;
+        #var _info_line ${$left_info[$_idx][content]};
+        #foreach {$_info_line[%*]} {_il} {
+            diaLog layout start row=$start_row;
+            #format _text {%s%-${left_rightside}s\x1b[0m}
+            {${left_info[$_idx][color]}}
+            {$_il};
+            #format _text {%.${left_rightside}s}
+            {$_text};
+            diaLog layout formatted content="${_text}";
+            #echo {{${_text}\x1b[0m} {$start_row} {1}};
+            #math start_row $start_row + 1
+        };
+        diaLog layout start_row=$start_row;
+        diaLog layout end_block_row<=$_end_block_row;
+        #while {$start_row <= $_end_block_row} {
+            diaLog layout Adding blank line, $start_row < $_end_block_row;
+            #format _blank {%s%+${left_rightside}s\x1b[0m} 
+            {${left_info[$_idx][color]}}
+            {};
+            #echo {{${_blank}} {$start_row} {1}} ;
+            #math start_row $start_row + 1
+        };
+        #math start_row $start_row + 1
+    }
+}
+
+#alias {display_bottom_left_info} {
+    #if {&{_tt_panels}} {#if {$_tt_panels} {#panel refresh;#return}};
+    #nop %0;
+    #var start_row 6;
+    #foreach {*bottom_left_info[%*]} {_idx} {
+        #math start_row $start_row + $bottom_left_info[$_idx][height]
+    };
+    #math start_row $start_row * -1;
+    #foreach {*bottom_left_info[%*]} {_idx} {
+        diaLog layout Displaying block=$_idx;
+        #math _end_block_row $start_row + $bottom_left_info[$_idx][height] - 1;
+        #var _info_line ${$bottom_left_info[$_idx][content]};
+        #foreach {$_info_line[%*]} {_il} {
+            diaLog layout start row=$start_row;
+            #format _text {%s%-${left_rightside}s\x1b[0m}
+            {${bottom_left_info[$_idx][color]}}
+            {$_il};
+            #format _text {%.${left_rightside}s}
+            {$_text};
+            diaLog layout formatted content="${_text}";
+            #echo {{${_text}\x1b[0m} {$start_row} {1}};
+            #math start_row $start_row + 1
+        };
+        diaLog layout start_row=$start_row;
+        diaLog layout end_block_row<=$_end_block_row;
+        #while {$start_row <= $_end_block_row} {
+            diaLog layout Adding blank line, $start_row < $_end_block_row;
+            #format _blank {%s%+${left_rightside}s\x1b[0m} 
+            {${bottom_left_info[$_idx][color]}}
+            {};
+            #echo {{${_blank}} {$start_row} {1}} ;
+            #math start_row $start_row + 1
+        };
+        #math start_row $start_row + 1
+    }
+}
+
+#nop untested
+#alias {display_right_info} {
+    #nop %0;
+    #var start_row 1;
+    #foreach {*right_info[%*]} {_idx} {
+        diaLog layout Displaying block=$_idx;
+        #math _end_block_row $start_row + $right_info[$_idx][height] - 1;
+        #var _info_line ${$right_info[$_idx][content]};
+        #foreach {$_info_line[%*]} {_il} {
+            diaLog layout start row=$start_row;
+            #format _text {%s%-${line_right_col}s\x1b[0m}
+            {${right_info[$_idx][color]}}
+            {$_il};
+            #format _text {%.${line_right_col}s}
+            {$_text};
+            diaLog layout formatted content="${_text}";
+            #echo {{${_text}} {$start_row} {1}};
+            #math start_row $start_row + 1
+        };
+        diaLog layout start_row=$start_row;
+        diaLog layout end_block_row<=$_end_block_row;
+        #while {$start_row <= $_end_block_row} {
+            diaLog layout Adding blank line, $start_row < $_end_block_row;
+            #format _blank {%s%+${right_rightside}s\x1b[0m} 
+            {${right_info[$_idx][color]}}
+            {};
+            #echo {{${_blank}} {$start_row} {1}} ;
+            #math start_row $start_row + 1
+        };
+        #math start_row $start_row + 1
+    }
+}
+
+#alias layout_comms_update {update_top_panel}
+
+#function len_last_line {
+    #var _pad_tmp %1;
+    #list _pad_tmp explode {\\n};
+    #format _pad {%L} $_pad_tmp[-1];
+    #return $_pad
+}
+
+#function pad_lines {
+    #var _line_list %1;
+    #var foo $_line_list;
+    #var {_line_length} {%2};
+    #list _line_list explode {\\n};
+    #foreach {*_line_list[%*]} {_list} {
+        #format _len {%L} {$_line_list[$_list]};
+        #math _p $_line_length - $_len;
+        #format {p} {%-${_p}s} {};
+        #format _pline {%s%s}
+        {$_line_list[$_list]}
+        {$p};
+        #list _line_list set $_list $_pline;
+    };
+    #var bar $_line_list;
+    #list _line_list collapse {\\n};
+    #return $_line_list
+}
+
+event_register prompt draw_hmv_bars draw_hmv_bars
+
+#nop vim: syntax=tt
+
+#alias {copymode} {
+    #if {"%1" == "on"} {
+        #config {MOUSE} {OFF};
+        #showme {Copy mode enabled. Drag to select text. Type copymode off to restore panel mouse controls.}
+    } {
+        #if {"%1" == "off"} {
+            #config {MOUSE} {ON};
+            #showme {Panel mouse controls restored.}
+        } {
+            #showme {Use copymode on or copymode off.}
+        }
+    }
+}

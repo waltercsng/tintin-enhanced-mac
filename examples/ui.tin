@@ -1,0 +1,42 @@
+#alias msearch {#map tools {msearch %0}}
+#alias mb {#map tools {mb %0}}
+#alias mdanger {#map tools {mdanger %0}}
+#alias mtrail {#map tools {mtrail %0}}
+#alias mnote {#map tools {mnote %0}}
+#alias swmode {#map sw mode %1}
+#alias swbatch {#map sw batch %1}
+#alias swstop {#map sw stop}
+#alias swstatus {#map sw status}
+#alias mapzoom {#map view zoom %1}
+#alias mapcenter {#map view center}
+#alias mapfollow {#map view follow %1}
+#alias mfloor {#map view floor %1}
+#alias maptoolbar {#map view toolbar %1}
+#alias mapview {#map view status}
+#alias mapdb {#map db %0}
+#alias copymode {
+    #if {"%1" == "on"} {#config {MOUSE} {OFF}} {
+        #if {"%1" == "off"} {#config {MOUSE} {ON}} {#showme {Use copymode on or copymode off.}}
+    }
+}
+#alias uiopen {
+    #map flag static on;
+    #map flag nofollow on;
+    #map flag blockgraphics on;
+    #map flag vtmap on;
+    #panel on;
+    #panel off;
+    #map sw mode off;
+    #panel layout
+}
+#alias lln {#panel layout}
+#alias uiroom {
+    #if {&{gmcp[room][info][num]}} {
+        #if {$gmcp[room][info][num] > 0} {
+            #map goto {$gmcp[room][info][num]};
+            #map sw room;
+            #panel refresh
+        }
+    }
+}
+#alias mparty {#map tools {mparty %0}}

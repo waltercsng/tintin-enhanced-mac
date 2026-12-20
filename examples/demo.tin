@@ -1,0 +1,33 @@
+#read ui.tin
+#map read msdp.map
+#map goto 3001
+#var gmcp[room][info][num] 3001
+#var gmcp[room][info][area] {Harbour District}
+#var gmcp[room][info][exits][north] closed
+#var gmcp[room][info][exits][east] locked
+#var gmcp[room][info][exits][south] 3004
+#var gmcp[room][info][exits][west] 3005
+#var gmcp[room][info][exit_details][west][door] 1
+#var gmcp[room][info][exit_details][up][door] 1
+#list character_info create {Character;Explorer;Level 12}
+#list exp_info create {XP  42,500}
+#list money_info create {Credits  260}
+#list combat_info create {Standing;No target}
+#list room_info create {Old Quay;Room 3001}
+#list exit_info create {Exits;N E S W U}
+#list group_info create {Connected characters;Explorer   100%}
+#var queue_block {Action queues: empty}
+#var _line4 {HP 120/120      Mana 90/90      Move 75/80}
+#var MSDP_HEALTH 120
+#var MSDP_HEALTH_MAX 120
+#var MSDP_MANA 90
+#var MSDP_MANA_MAX 90
+#var MSDP_MOVEMENT 75
+#var MSDP_MOVEMENT_MAX 80
+uiopen
+uiroom
+#loop 1 20 i {#panel append chat {Offline sample $i}}
+#panel append chat {Guide says, 'Scroll up here to review chat.'}
+#showme {OFFLINE DEMO READY}
+#showme {Use #panel on to resize and #panel off to lock.}
+#showme {Try mapzoom 150, mapcenter or mapdb status. Use #end to quit.}

@@ -1,0 +1,469 @@
+#class mapgmcp kill
+#class mapgmcp open
+
+#nop --
+#nop Class Definitions
+#nop --
+
+#var nukefire/mapgmcp-description {Nukefire location manager.}
+#var nukefire/mapgmcp-help {
+	Nukefire support gmcp for mapping.\n
+	so at this time the mapgmcp module is limited to attempting to\n
+	know your location and provide information to the HUD.
+}
+
+#nop --
+#nop Modloader Stuff
+#nop --
+
+#alias nukefire/mapgmcp-register {
+	#if {@isloaded{modloader}} {
+		register_module nukefire/mapgmcp
+	} {
+		fail_module nukefire/mapgmcp unknown reason
+	}
+}
+
+#nop -- ---------------------------------------------------------------
+#nop -- Variables
+#nop -- ---------------------------------------------------------------
+
+#var MapUpdate2 0;
+#if {&{maprun_paused} == 0} {#class mapgmcp_state assign {#var maprun_paused 0}};
+#if {&{mapfile} == 0} {#class mapgmcp_state assign {#var mapfile $db/nukefire/msdp.map}};
+#if {&{map_autosave_enabled} == 0} {#class mapgmcp_state assign {#var map_autosave_enabled 1}};
+#if {&{map_autosave_dirty} == 0} {#class mapgmcp_state assign {#var map_autosave_dirty 0}};
+#if {&{map_autosave_interval} == 0} {#class mapgmcp_state assign {#var map_autosave_interval 30}};
+
+#alias mapgmcp_ensure_map {
+    #var info[map][ROOMS] 0;
+    #line quiet #map info save;
+    #if {$info[map][ROOMS] > 0 && &mapgmcp_loaded_file} {
+        #if {"$mapgmcp_loaded_file" == "$mapfile"} {#return};
+        #if {$map_autosave_dirty == 1} {
+            #show {*** Mapper: save the current map before switching to $mapfile ***};
+            #return;
+        };
+    };
+    mapgmcp_read_map;
+}
+
+#alias mapgmcp_read_map {
+    #local _map_read_message {};
+    #line capture _map_read_message {#map read $mapfile};
+    #local _map_read_length 0;
+    #format _map_read_length {%L} {$_map_read_message};
+    #if {$_map_read_length > 0} {#return};
+    #var info[map][ROOMS] 0;
+    #line quiet #map info save;
+    #if {$info[map][ROOMS] == 0} {#return};
+    #local _map_loaded_vnum 0;
+    #line quiet #map goto 3001;
+    #line quiet #map get roomvnum _map_loaded_vnum;
+    #if {$_map_loaded_vnum == 0 && $info[map][LAST_ROOM] > 0} {
+        #line quiet #map goto $info[map][LAST_ROOM];
+    };
+    #class mapgmcp_state assign {#var mapgmcp_loaded_file $mapfile};
+    #var map_autosave_dirty 0;
+    #map terrain {Forest} {<228>⟑} DENSE WIDE;
+    #map terrain {Field} {<128>·} DENSE WIDE;
+    #map terrain {Desert} {<cca>·} DENSE NARROW;
+    #map terrain {Inside} {<f707880>▒} DENSE WIDE;
+    #map terrain {Deep Water} {<f2232ff>▒} DENSE WIDE;
+    #map terrain {Water} {<f2284ff>▒} DENSE WIDE;
+    #map flag vtmap on;
+    #map flag static on;
+    #map flag nofollow on;
+    #map flag blockgraphics on;
+    #if {&{_tt_party_native} && "$_tt_party_native" == "1" && &{_tt_mapdb} && "$_tt_mapdb" == "1"} {
+        #line quiet #map tools {mparty on};
+    };
+}
+
+mapgmcp_ensure_map;
+#if {&{_tt_party_native} && "$_tt_party_native" == "1"} {#alias mparty {#map tools {mparty %0}}};
+#if {&{_tt_tools_native} && "$_tt_tools_native" == "1"} {
+    #alias msearch {#map tools {msearch %0}};
+    #alias mb {#map tools {mb %0}};
+    #alias mdanger {#map tools {mdanger %0}};
+    #alias mtrail {#map tools {mtrail %0}};
+    #alias mnote {#map tools {mnote %0}};
+};
+#if {&{_tt_sw_native} && "$_tt_sw_native" == "1"} {
+    #alias swmode {#map sw mode %1};
+    #alias swbatch {#map sw batch %1};
+    #alias swstop {#map sw stop};
+    #alias swstatus {#map sw status};
+    #alias mapzoom {#map view zoom %1};
+    #alias mapcenter {#map view center};
+    #alias mapfollow {#map view follow %1};
+    #alias mfloor {#map view floor %1};
+    #alias maptoolbar {#map view toolbar %1};
+    #alias mapview {#map view status};
+    #var _sw_ready 1;
+};
+#list mapZoneBlacklist create {BLACKLISTS};
+
+
+#nop -- ---------------------------------------------------------------
+#nop -- Aliases
+#nop -- ---------------------------------------------------------------
+
+#alias ftpon {footprinton}
+#alias ftpoff {footprintoff}
+
+#alias footprinton {
+    #var footprinton 1;
+    #event {MAP ENTER ROOM} {
+        #map set {roomcolor} {<108>};
+    }
+}
+
+#alias footprintoff {
+    #var footprinton 0;
+    #unevent {MAP ENTER ROOM};
+}
+
+#alias ms mapsave
+#alias mapdb {
+    #if {&{_tt_mapdb} && "$_tt_mapdb" == "1"} {#map db %0} {#showme {Shared mapper inactive.}}
+}
+
+#alias mfind {
+	#regex {%1} {^{[0-9]+}$} {#map find %1} {#map find {roomnote} {%1}};
+}
+
+#alias mrun {
+	#path run;
+	#var hunting_area {};
+}
+
+#var tovnum {}
+
+#alias mroom {
+	#if { %1 != "" } 
+	{
+		#var tovnum %1
+	};
+	#if { {$tovnum} != {} } 
+	{
+		#show *** Moving to VNUM: $tovnum ***;
+		mf $tovnum;
+		mr;
+		#math tovnum {$tovnum + 1};
+	};
+}
+
+#var ghmoving 0;
+
+#alias mrnext {
+	#math tovnum {$MSDP_ROOM_VNUM + 1};
+
+	#if { {$tovnum} != {} && $ghmoving == 0} 
+	{
+		#show *** Moving to VNUM: $tovnum ***;
+		mf $tovnum;
+		mr;
+        #var ghmoving 1;
+        #var ghmrmoving 1;
+	};
+    #delay {3} {
+        #var ghmoving 0;
+        nco k;
+    }
+}
+
+#alias mrstart {
+    #var tovnum @room_start{};
+    #if { {$tovnum} != {} } 
+    {
+        #show *** Moving to VNUM: $tovnum ***;
+        mf $tovnum;
+        mr;
+        #var ghmoving 1;
+        #var ghmrmoving 1;
+    };
+}
+
+#alias mrend {
+    #var tovnum @room_end{};
+    #if { {$tovnum} != {} } 
+    {
+        #show *** Moving to VNUM: $tovnum ***;
+        mf $tovnum;
+        mr;
+        #var ghmoving 1;
+        #var ghmrmoving 1;
+    };
+}
+
+#alias unlink {#map unlink %1 both; mapautosave_dirty}
+#alias linkm {#map link %1 %2 [both]; mapautosave_dirty}
+#alias mapsave {
+    #local _map_save_file {$mapfile};
+    #if {&mapgmcp_loaded_file} {#local _map_save_file {$mapgmcp_loaded_file}};
+	#map write $_map_save_file;
+	#var map_autosave_dirty 0;
+}
+#alias mapautosave_dirty {
+    #if {&{_tt_mapdb} && "$_tt_mapdb" == "1"} {
+        #return
+    };
+	#if {$map_autosave_enabled == 1} {
+		#var map_autosave_dirty 1;
+	};
+}
+#alias mapautosave {
+    #if {&{_tt_mapdb} && "$_tt_mapdb" == "1"} {
+        #showme {Shared map delta autosave is always ON. Changes commit after each update. The timer applies only to legacy maps.};
+        #return
+    };
+	#if {"%1" == "on"} {
+		#var map_autosave_enabled 1;
+		#show Map autosave enabled (every $map_autosave_interval seconds when changed).;
+	};
+	#elseif {"%1" == "off"} {
+		#var map_autosave_enabled 0;
+		#show Map autosave disabled.;
+	};
+	#else {
+		#show Usage: mapautosave <on|off>;
+		#show Autosave: $map_autosave_enabled, interval: $map_autosave_interval seconds, dirty: $map_autosave_dirty;
+	};
+}
+#alias mapload {mapgmcp_read_map;#map resize 1000000}
+#alias mf {#map find %1}
+#alias mfn {#map find {roomname} {%*%1%*}}
+#alias govnum {mf %1;#delay {1} {mrun}}
+#alias mr {mrun}
+#alias maddnote {#map set {roomnote} {%0}; mapautosave_dirty}
+#alias walk {#path walk}
+
+#alias mapblock {
+  #if {"%1" == ""} {
+    #show Usage: mapblock <dir>;
+    #show Example: mapblock north;
+    #return;
+  };
+
+  #map exitflag %1 BLOCK on;
+  mapautosave_dirty;
+  #show Map exit '%1' is now BLOCKED.;
+}
+
+#alias mapunblock {
+  #if {"%1" == ""} {
+    #show Usage: mapunblock <dir>;
+    #return;
+  };
+
+  #map exitflag %1 BLOCK off;
+  mapautosave_dirty;
+  #show Map exit '%1' is now UNBLOCKED.;
+}
+
+#alias ftclear {footprintclearall}
+
+#alias footprintclearall {
+  #map get {roomarea} _zonename;
+  #map list {roomarea} {$_zonename} {variable} {_rooms};
+  #foreach {*_rooms[]} {_idx} {
+    #show Clearing map color for room: $_idx; 
+    #map set {roomcolor} {<178>} {$_idx};
+  };
+
+  mapautosave_dirty;
+  #show Cleared map color for all rooms.
+}
+
+
+layout_init
+
+#var MapUpdate 1;
+
+
+#nop -- ---------------------------------------------------------------
+#nop -- Actions
+#nop -- ---------------------------------------------------------------
+
+#action {The guard humiliates you, and blocks your way.} {#if {@is_alias{wrongway}} {#if {@is_alias{wrongway}} {wrongway}};}
+#action {You're too powerful!} {#if {@is_alias{wrongway}} {wrongway}}
+#action {The guard humiliates you, and blocks your way.} {#if {@is_alias{wrongway}} {wrongway}}
+#action {^Alas, you cannot go that way} {#if {@is_alias{wrongway}} {#if {@is_alias{wrongway}} {wrongway}};}
+
+#nop -- ---------------------------------------------------------------
+#nop -- Events
+#nop -- ---------------------------------------------------------------
+#ticker {mapgmcp_autosave} {
+    #if {&{_tt_mapdb} && "$_tt_mapdb" == "1"} {#return};
+	#if {$map_autosave_enabled == 1 && $map_autosave_dirty == 1} {
+		mapsave;
+	};
+} {$map_autosave_interval}
+
+#event {SESSION DISCONNECTED} {mapsave}
+
+#alias maprun_begin {
+    #var maprun_paused 1;
+    #undelay maprun_resume;
+    #delay {maprun_resume} {maprun_resume} {30};
+}
+
+#alias maprun_touch {
+    #if {$maprun_paused == 1} {
+        #delay {maprun_resume} {maprun_resume} {1};
+    };
+}
+
+#alias maprun_resume {
+    #if {$maprun_paused != 1} {#return};
+    #var maprun_paused 0;
+    #undelay maprun_resume;
+    #if {&gmcp[room][info][num] && $gmcp[room][info][num] > 0} {mapRoom};
+}
+
+#alias mapRoom
+{
+    #if {$maprun_paused == 1} {
+        maprun_touch;
+        #return;
+    };
+
+    #nop Explicitly temporary or configured instance zones use a local overlay.;
+    #if {&{_tt_mapdb} && "$_tt_mapdb" == "1"} {
+        #local _ephemeral 0;
+        #if {&gmcp[room][info][temporary]} {
+            #if {"$gmcp[room][info][temporary]" == "1" || "$gmcp[room][info][temporary]" == "true"} {#local _ephemeral 1}
+        };
+        #if {&mapTemporaryZones[$gmcp[room][info][zone]]} {#local _ephemeral 1};
+        #if {$_ephemeral == 1} {
+            #map db temporary;
+            #var _map_in_instance 1;
+        } {
+            #if {&{_map_in_instance} && "$_map_in_instance" == "1"} {
+                #map db permanent;
+                #var _map_in_instance 0;
+            }
+        }
+    };
+    #if {$gmcp[room][info][num] == -1}
+    {
+        #return
+    };
+
+	#var _map_changed 0;
+	#map get {roomvnum} {_map_existing_vnum} {$gmcp[room][info][num]};
+	#if {$_map_existing_vnum == 0} {
+		#var _map_changed 1;
+	};
+
+    #map goto {$gmcp[room][info][num]} {dig};
+	#map get {roomarea} {_map_old_area};
+	#map get {roomname} {_map_old_name};
+	#map get {roomterrain} {_map_old_terrain};
+	#map get {roomdesc} {_map_old_info};
+	#map get {roomcolor} {_map_old_color};
+	#if {"$_map_old_area" != "$gmcp[room][info][zone]"} {#var _map_changed 1};
+	#if {"$_map_old_name" != "$gmcp[room][info][name]"} {#var _map_changed 1};
+	#if {"$_map_old_terrain" != "$gmcp[room][info][terrain]"} {#var _map_changed 1};
+	#if {"$_map_old_info" != "$gmcp[room][info][details]"} {#var _map_changed 1};
+
+        #map set roomarea $gmcp[room][info][zone];
+        #map set roomname $gmcp[room][info][name];
+        #map set roomterr $gmcp[room][info][terrain];
+        #map set roomdesc $gmcp[room][info][details];
+        #if { $footprinton == 1 } {
+			#if {"$_map_old_color" != "<108>"} {#var _map_changed 1};
+            #map set {roomcolor} {<108>};
+        } 
+        {
+			#if {"$_map_old_color" != "<178>"} {#var _map_changed 1};
+            #map set {roomcolor} {<178>};
+        };
+    
+    #foreach {north;south;east;west;up;down} {exit}
+    {
+        #map get {roomexit} {_rexit};
+        #var _exit_vnum $gmcp[room][info][exits][$exit];
+        #nop A closed/locked exit may be reported as text (for example "closed"), not a room VNUM.;
+        #nop Use a string-presence check: numeric comparison coerces "closed" to zero and unlinks it.;
+        #if { "$_exit_vnum" != "" && "$_exit_vnum" != "0" }
+        {
+            #regexp {$_exit_vnum} {^%d$}
+            {
+                #if {&_rexit[@dA{$exit}] == 0}
+                {
+					#var _map_changed 1;
+                    #map get {roomvnum} {_rexit} {$_exit_vnum};
+                    #map dig {@dA{$exit}} {$_exit_vnum};
+                    #map link {@dA{$exit}} {$_exit_vnum} both;
+                    #if {$_rexit == 0}
+                    {
+                        #map set {roomcolor} {<118>} {$_exit_vnum};
+						#nop {A newly discovered exit has no GMCP zone yet; inherit the current room's zone};
+						#map set {roomarea} {$gmcp[room][info][zone]} {$_exit_vnum};
+						#if { @is_alias{maphunt_map_changed} } {
+							maphunt_map_changed $_exit_vnum;
+						};
+                    }
+                }
+                {  
+                    #map get {roomexits} {EXIT_LIST};
+ 
+                    #if { $EXIT_LIST[@dA{$exit}] != $_exit_vnum } {
+						#var _map_changed 1;
+                        #map link {$exit} $_exit_vnum both;
+                    };
+                }
+            };
+        }
+        {
+            #map get {roomexits} {EXIT_LIST};
+			#if {&EXIT_LIST[@dA{$exit}] != 0} {
+				#var _map_changed 1;
+				#map unlink @dA{$exit};
+			};
+        }
+    };
+
+	#if {$_map_changed == 1} {
+		mapautosave_dirty;
+	};
+    #if {&{_sw_ready} && "$_sw_ready" == "1"} {#map sw room};
+}
+
+#nop -- ---------------------------------------------------------------
+#nop -- Room Info Display
+#nop -- ---------------------------------------------------------------
+#nop {The HUD is independent of map storage and legacy text capture; it can be safely reloaded alone.}
+#read {$mod/nukefire/mapgmcp_display.tin}
+
+#nop -- ---------------------------------------------------------------
+#nop -- Functions
+#nop -- ---------------------------------------------------------------
+#function dA {
+    #if {"%1" == "East"} {#var result e};
+    #elseif {"%1" == "West"} {#var result w};
+    #elseif {"%1" == "North"} {#var result n};
+    #elseif {"%1" == "South"} {#var result s};
+    #elseif {"%1" == "Up"} {#var result u};
+    #elseif {"%1" == "Down"} {#var result d};
+    #elseif {"%1" == "east"} {#var result e};
+    #elseif {"%1" == "west"} {#var result w};
+    #elseif {"%1" == "north"} {#var result n};
+    #elseif {"%1" == "south"} {#var result s};
+    #elseif {"%1" == "up"} {#var result u};
+    #elseif {"%1" == "down"} {#var result d};
+    #else {#var result %1};
+}
+
+#nop {Tracking uses shortDir; provide it without loading the retired text mapper.}
+#function shortDir {#return @dA{%1}}
+
+#function mapZoneBlacklist {
+	#list mapZoneBlacklist find {%0} {result}
+}
+
+#nop -- vim: syntax=tt
+
+#class mapgmcp close
